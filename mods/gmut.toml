@@ -29,6 +29,22 @@ categories = ["utility"]
 tags = ["port", "horizon"]
 
 [[versions]]
+version = "0.2.3"
+published = "2026-12-17"
+game = "26.3"
+file = "gmut.hmod"
+sha256 = "5dc434b7466731a6122e2aaf240f116452e475dc3d176410e7f54c5cfbe6a7be"
+changelog = """GMut 0.2.3 keybind slice @7ec3f5b MIT rank0 dispatch0 OURS-on-main Update main0.2.2: keybind implemented 18 unit tests manifest 0.2.3; respawn adopted tree finish-only diagnosed run 49900253585 harness seeded horizon-mods.txt in HORIZON_HOME while game runs in SCRATCH fixed one line tools/e2e.sh. Green GH run 49912312537 ROUTE_DECISION backend=github kind=full fmt/clippy/test/native0 18 passed e2e PASS EXIT:0 phase K press->off shift+press->ultra no-unit Hold the unit first. inverted SELFTEST FAIL the mode is low expected high EXIT:1. CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried. Visual: screenshots read-open 1 frame sha256 541e4ed5 verdict PASS-visual PNG deleted (HUD gmut held mode=ultra info line unit hotbar no flight). Package 23,933 B sha 5dc434b7 15 entries x2 byte-identical deployed check/fits0 verify-sdk 1/1; gates slice strict0 e2e strict skills PASS vision PASS ci PASS. Audit-closed at pin (no workable gap; blocked no-mekasuit/ctl-hover)."""
+
+[[versions]]
+version = "0.2.2"
+published = "2026-12-16"
+game = "26.3"
+file = "gmut.hmod"
+sha256 = "7166fbca2b2e6d2746ebaeb3414f2b9bb9c948df7424f141f0c608644f65b851"
+changelog = """GMut 0.2.2 recut + in-game leg re-pointed @7ec3f5b MIT rank0 dispatch0 OURS-on-main Update hosted run49784421410 SUCCESS route github (Circle canceled mirror403 token suspended GH override): gate no Next-slice tail next workable gap11 re-point SDK in-game leg licence0 dispatch0 precheck3 manifest0b14f8a retired recut 0.2.2 at pin+e59da909 no pin-breakage. Evidence test16 fmt/clippy/native0 e2e PASS EXIT0 A-J inverted SELFTEST FAIL mode low expected high EXIT1 no screenshots harness fix log dump before FAIL verdict. Package22172B 7166fbca 15entries x2 identical deployed root 0.2.2 check/fits0 verify1of1 gates slice0 e2e6ok skills PASS."""
+
+[[versions]]
 version = "0.2.1"
 published = "2026-11-21"
 game = "26.3"

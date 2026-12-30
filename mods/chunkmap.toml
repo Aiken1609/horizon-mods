@@ -32,6 +32,34 @@ tags = ["minimap", "worldmap", "waypoints", "chunk-loading", "claims"]
 key = "RWRapkqQEYDU3Qu5u/gQXFBsuwySma44Vdip3KBIRhpd1ne9+VLbDEmO"
 
 [[versions]]
+version = "0.3.0"
+published = "2026-12-25"
+game = "26.4.1"
+file = "chunkmap-0.3.0.hmod"
+sha256 = "6742347f25ee2a6e34dfbfc1f8c9b1054f675a56ebc1a969ffad61fd52f4b4f0"
+signature = """
+untrusted comment: signature from rsign secret key
+RURapkqQEYDU3dp8el95x1qxuAEfTtt23sqQvCfitjmYK8J90G5jg4AQEvr0ItVbaY1hBnHux/NrCh+pB/3n//FnXi83xpYgDQg=
+trusted comment: timestamp:1798237376	file:chunkmap-0.3.0.hmod	prehashed
+Cg6C0BfIr9vgy433I4okaHKebmDd5mEXVFPy4i1FDlfM0UfvJoeTrYI1HnlGfsad0EAIJi+aUWjZlVI0xwOWCw==
+"""
+changelog = "Saving the map no longer stutters every two seconds: it is saved once a minute in one write, and the map files are written while the game is paused or a screen is open. Map files hold 32x32 chunks instead of 8x8, as exploring some 8000x8000 blocks used up the 4096 files the game allows a mod and new areas were then not saved. The explored map is moved over by itself; 0.2.1 and older cannot read the new files. Leaving a world with much left to save could stop the mod before the map and waypoints were saved: fixed. Built for Nightly 2026-12-25 · 0342a42."
+
+[[versions]]
+version = "0.2.1"
+published = "2026-12-13"
+game = "26.3"
+file = "chunkmap-0.2.1.hmod"
+sha256 = "8669fce9856fbd98164b9adca622d4bf95fba82d5f50d975a74e2d48e16c74f8"
+signature = """
+untrusted comment: signature from rsign secret key
+RURapkqQEYDU3UNgmhK8J68ffwTReadx8RmajGM6mGtSktYPYPWfWUPrYmzD+g7BQEGin6T8xq7hFY+kcVvvkbZ7nHCiwsVRnA0=
+trusted comment: timestamp:1797163004	file:chunkmap-0.2.1.hmod	prehashed
+9uSX9F1RJLiYajRgWcnB2MsoOlyhdymBt96G9iA5nh8YxHLc4iyiNn5AwuFn7KWu/iBGyVZZK4qqHtbE7QhNCg==
+"""
+changelog = "Rebuilt for Nightly 2026-12-06 · 11cd443: 0.2.0 no longer loads there (Backend::level_datapack_read changed). No change in behaviour."
+
+[[versions]]
 version = "0.2.0"
 published = "2026-12-07"
 game = "26.3"

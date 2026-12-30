@@ -12,10 +12,10 @@ use crate::model::{Step, StepKind};
 pub const DEFAULT: &str = r#"# Punishments: settings, and the templates /punish offers.
 
 # The last lines of the ban screen.
-appeal = "Appeal on Discord with /appeal, or at playhorizon.dev/hub/appeal"
+appeal = "Appeal on Discord with /appeal, or at playhorizon.dev/appeal"
 
-# Commands a muted player can't use (the first word, without the slash).
-muted-commands = ["msg", "tell", "w", "me", "teammsg", "tm", "say"]
+# Commands a muted player can't use (the first word, or the first words, without the slash).
+muted-commands = ["msg", "tell", "w", "me", "teammsg", "tm", "say", "pc", "tc", "team chat"]
 
 # Whether a punishment is announced to every player. Staff holding punishments.notify always
 # see it, with its ID; -s keeps it among them.
@@ -94,13 +94,24 @@ pub struct Template {
 }
 
 fn appeal() -> String {
-    "Appeal on Discord with /appeal, or at playhorizon.dev/hub/appeal".to_owned()
+    "Appeal on Discord with /appeal, or at playhorizon.dev/appeal".to_owned()
 }
 
 fn muted_commands() -> Vec<String> {
-    ["msg", "tell", "w", "me", "teammsg", "tm", "say"]
-        .map(str::to_owned)
-        .to_vec()
+    [
+        "msg",
+        "tell",
+        "w",
+        "me",
+        "teammsg",
+        "tm",
+        "say",
+        "pc",
+        "tc",
+        "team chat",
+    ]
+    .map(str::to_owned)
+    .to_vec()
 }
 
 fn yes() -> bool {
@@ -144,14 +155,22 @@ impl Config {
         Ok(config)
     }
 
-    /// Whether a muted player may not run `command` (its first word, a `minecraft:` prefix
-    /// dropped).
+    /// Whether a muted player may not run `command`: an entry is its first word (a `minecraft:`
+    /// prefix dropped), or its first words (`team chat`).
     pub fn blocks(&self, command: &str) -> bool {
-        let root = command.split_whitespace().next().unwrap_or_default();
+        let mut words = command.split_whitespace();
+        let root = words.next().unwrap_or_default();
         let root = root.strip_prefix("minecraft:").unwrap_or(root);
-        self.muted_commands
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case(root))
+        let words: Vec<&str> = std::iter::once(root).chain(words).collect();
+        self.muted_commands.iter().any(|c| {
+            let entry: Vec<&str> = c.split_whitespace().collect();
+            !entry.is_empty()
+                && entry.len() <= words.len()
+                && entry
+                    .iter()
+                    .zip(&words)
+                    .all(|(e, w)| e.eq_ignore_ascii_case(w))
+        })
     }
 }
 
@@ -175,6 +194,12 @@ mod tests {
         assert!(config.blocks("ME waves"));
         assert!(!config.blocks("home"));
         assert!(!config.blocks("msgx"));
+        assert!(config.blocks("team chat meet at base"));
+        assert!(config.blocks("tc meet at base"));
+        assert!(
+            !config.blocks("team invite Bob"),
+            "only team chat, not the rest of /team"
+        );
         assert!(Config::parse("[templates.x]\nreason = \"x\"\nladder = []").is_err());
         assert!(
             Config::parse(

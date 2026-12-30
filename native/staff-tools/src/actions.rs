@@ -8,7 +8,7 @@ use crate::freeze::Frozen;
 use crate::lastpos;
 use crate::reports::{Entry, PAGE};
 use crate::state::{self, Actor, message, notify, plain, record, tell};
-use crate::{perm, store};
+use crate::{observer, perm, store};
 
 /// Hides a vanished player from those without `staff-tools.vanish.see`, or shows them.
 pub fn apply_vanish(host: &mut dyn ServerHost, uuid: u128, vanished: bool) {
@@ -19,12 +19,34 @@ pub fn apply_vanish(host: &mut dyn ServerHost, uuid: u128, vanished: bool) {
     player.hide_node(host, vanished.then_some(&node));
     // A vanished player doesn't hold the night up.
     player.set_sleep_ignored(host, vanished);
-    if !vanished {
+    if vanished {
+        let entity = player.entity();
+        // Extinguish active burning and refill air silently on vanish or rejoin.
+        entity.clear_fire(host);
+        if let Some(max) = entity.max_air_supply(host) {
+            entity.set_air_supply(host, max);
+        }
+    } else {
         let _ = player.action_bar(host, Text::literal(""));
     }
 }
 
-/// Vanishes `actor`'s player (or the one named) or shows them: false when nothing changed.
+pub fn save_vanish(uuid: u128, name: &str, original: Option<observer::Original>) -> bool {
+    let result = state::with(|s| match &mut s.vanish {
+        Ok(v) => v.set(uuid, name, original),
+        Err(e) => Err(e.clone()),
+    });
+    match result {
+        Some(Ok(())) => true,
+        Some(Err(e)) => {
+            eprintln!("[staff-tools] vanish: {e}");
+            false
+        }
+        None => false,
+    }
+}
+
+/// Keep the profile hidden until both the safe return and the file write succeed.
 pub fn set_vanish(
     host: &mut dyn ServerHost,
     actor: &Actor,
@@ -32,21 +54,47 @@ pub fn set_vanish(
     name: &str,
     vanished: bool,
 ) -> bool {
-    let saved = state::with(|s| match &mut s.vanish {
-        Ok(v) if v.is(uuid) == vanished => Ok(false),
-        Ok(v) => v.set(uuid, name, vanished).map(|()| true),
-        Err(e) => Err(e.clone()),
-    });
-    match saved {
-        Some(Ok(true)) => {}
-        Some(Ok(false)) | None => return false,
-        Some(Err(e)) => {
-            eprintln!("[staff-tools] vanish: {e}");
-            actor.answer(host, "vanish-broken", &[]);
+    if state::with(|s| s.vanished(uuid)) == Some(vanished) {
+        return false;
+    }
+    let original = if vanished {
+        let Some(original) = observer::before_vanish(host, uuid) else {
+            actor.answer(host, "observer-failed", &[]);
+            return false;
+        };
+        observer::note_mode(host, uuid);
+        Some(original)
+    } else {
+        if let Err(key) = observer::restore(host, uuid) {
+            actor.answer(host, key, &[]);
             return false;
         }
+        None
+    };
+    if !save_vanish(uuid, name, original) {
+        if !vanished && let Some(player) = host.player(uuid) {
+            observer::maintain(host, player);
+        }
+        actor.answer(host, "vanish-broken", &[]);
+        return false;
     }
+    state::with(|s| s.reset_observer(uuid));
     apply_vanish(host, uuid, vanished);
+    if vanished && let Some(player) = host.player(uuid) {
+        observer::maintain(host, player);
+        observer::show_hint(host, player);
+    }
+    announce_vanish(host, actor, uuid, name, vanished);
+    true
+}
+
+fn announce_vanish(
+    host: &mut dyn ServerHost,
+    actor: &Actor,
+    uuid: u128,
+    name: &str,
+    vanished: bool,
+) {
     let (own, staff, action) = if vanished {
         ("vanish-on", "vanish-staff-on", "vanish")
     } else {
@@ -55,7 +103,6 @@ pub fn set_vanish(
     tell(host, uuid, message(own, &[]));
     notify(host, perm::VANISH, Some(uuid), staff, &[("player", name)]);
     let _ = record(actor, action, None, "");
-    true
 }
 
 pub fn vanish_command(host: &mut dyn ServerHost, actor: &Actor, list: bool) {
@@ -71,6 +118,9 @@ pub fn vanish_command(host: &mut dyn ServerHost, actor: &Actor, list: bool) {
         return actor.answer(host, "needs-player", &[]);
     };
     let vanished = state::with(|s| s.vanished(uuid)).unwrap_or(false);
+    if vanished && observer::must_land(host, uuid) {
+        return actor.answer(host, "land-first", &[]);
+    }
     set_vanish(host, actor, uuid, &actor.name, !vanished);
 }
 
@@ -82,16 +132,50 @@ pub fn drop_lost_powers(host: &mut dyn ServerHost, uuid: u128) {
     else {
         return;
     };
+    if vanished || in_mode {
+        observer::note_mode(host, uuid);
+    }
     if in_mode && perm::denied(host, uuid, perm::MODE) {
         let actor = Actor::player(host, uuid);
-        println!("[staff-tools] {} lost {}: staff mode ends", actor.name, perm::MODE);
-        crate::modes::leave(host, &actor, uuid, true);
+        println!(
+            "[staff-tools] {} lost {}: staff mode ends",
+            actor.name,
+            perm::MODE
+        );
+        observer::lower(host, uuid);
+        crate::modes::leave(host, &actor, uuid, true, true);
     }
     let vanished = vanished && state::with(|s| s.vanished(uuid)) == Some(true);
     if vanished && perm::denied(host, uuid, perm::VANISH) {
         let actor = Actor::player(host, uuid);
-        println!("[staff-tools] {} lost {}: shown again", actor.name, perm::VANISH);
-        set_vanish(host, &actor, uuid, &actor.name, false);
+        println!(
+            "[staff-tools] {} lost {}: shown again",
+            actor.name,
+            perm::VANISH
+        );
+        state::with(|s| {
+            s.reset_observer(uuid);
+            if let Ok(vanish) = &mut s.vanish {
+                vanish.revoke(uuid);
+            }
+        });
+        apply_vanish(host, uuid, false);
+        announce_vanish(host, &actor, uuid, &actor.name, false);
+    } else if vanished {
+        return;
+    }
+    // A return still saved is settled at once: a revoked vanish, or one owed by an older version.
+    observer::lower(host, uuid);
+    if observer::saved(uuid).is_some() {
+        let in_mode = state::with(|s| s.in_mode.contains(&uuid)) == Some(true);
+        if observer::end(host, uuid, None, true, true).is_ok() && in_mode {
+            crate::modes::set_flight(host, uuid, true);
+        }
+        state::with(|s| {
+            if !in_mode && let Ok(vanish) = &mut s.vanish {
+                vanish.finish_return(uuid);
+            }
+        });
     }
 }
 
@@ -453,6 +537,16 @@ pub fn private_message(command: &str) -> Option<(&str, &str)> {
     Some((to, text.trim_start()))
 }
 
+/// The longest proximity message, in characters: the SMP cuts `/pc` there.
+const PROXIMITY_MAX: usize = 256;
+
+/// The text of the SMP's proximity chat command (`/pc <message>`), cut as the SMP cuts it.
+pub fn proximity_message(command: &str) -> Option<String> {
+    let (root, text) = command.split_once(' ')?;
+    let text = text.trim();
+    (root == "pc" && !text.is_empty()).then(|| text.chars().take(PROXIMITY_MAX).collect())
+}
+
 /// Whether the server runs `purge` under this root: a mod's own command, with such a usage.
 fn has_purge(host: &mut dyn ServerHost, root: &str) -> bool {
     host.commands().command_info(root).is_some_and(|info| {
@@ -469,20 +563,50 @@ pub fn purge(host: &mut dyn ServerHost, actor: &Actor, target: u128, name: &str)
     if actor.uuid != Some(target) && !actor.may_act_on(host, target) {
         return actor.answer(host, "rank", &[("player", name)]);
     }
-    let removed = state::with(|s| -> Result<usize, String> {
+    let outcome = state::with(|s| {
         let own_actions = actor.uuid != Some(target);
-        let mut removed = s.log.purge(target, own_actions)? + s.reports.purge(target)?;
+        let mut removed = 0usize;
+        let mut errors = Vec::new();
+        let mut run = |res: Result<usize, String>| match res {
+            Ok(n) => removed += n,
+            Err(e) => errors.push(e),
+        };
+        run(s.log.purge(target, own_actions));
+        run(s.reports.purge(target));
+        run(s.whispers.purge(target, name));
         if let Ok(last) = &mut s.last {
-            removed += last.purge(target)?;
+            run(last.purge(target));
         }
-        Ok(removed)
+        run(s.deaths.purge(target));
+        let mut cancelled = Vec::new();
+        let mut i = 0;
+        while i < s.invrestore_pending.len() {
+            if s.invrestore_pending[i].target == target {
+                cancelled.push(s.invrestore_pending.remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        (
+            if errors.is_empty() {
+                Ok(removed)
+            } else {
+                Err(errors.join("; "))
+            },
+            cancelled,
+        )
     });
-    match removed {
-        Some(Ok(count)) => {
-            let args = [("count", &*count.to_string()), ("player", name)];
-            actor.answer(host, "purge-own", &args);
+    match outcome {
+        Some((result, cancelled)) => {
+            crate::invrestore::notify_purged(host, cancelled);
+            match result {
+                Ok(count) => {
+                    let args = [("count", &*count.to_string()), ("player", name)];
+                    actor.answer(host, "purge-own", &args);
+                }
+                Err(e) => actor.answer(host, "purge-failed", &[("error", &e)]),
+            }
         }
-        Some(Err(e)) => actor.answer(host, "purge-failed", &[("error", &e)]),
         None => return,
     }
     // After the purge, so who purged whom stays on record.
@@ -523,5 +647,17 @@ mod tests {
         );
         assert_eq!(private_message("tell Bob"), None);
         assert_eq!(private_message("me waves at Bob"), None);
+    }
+
+    #[test]
+    fn proximity_messages_are_pc_with_a_text() {
+        assert_eq!(proximity_message("pc  hello "), Some("hello".into()));
+        assert_eq!(proximity_message("pc"), None);
+        assert_eq!(proximity_message("pc   "), None);
+        assert_eq!(proximity_message("pcx hello"), None);
+        assert_eq!(
+            proximity_message(&format!("pc {}", "a".repeat(300))),
+            Some("a".repeat(256))
+        );
     }
 }

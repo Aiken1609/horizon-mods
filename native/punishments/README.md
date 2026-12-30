@@ -39,7 +39,7 @@ check holds them, and taking the mod out leaves them in force.
 ## The ban screen
 
 A banned player who tries to join sees the ban's ID, its reason, the time left and an appeal line, by default "Appeal
-on Discord with `/appeal`, or at playhorizon.dev/hub/appeal" (`appeal` in `punishments.toml`). A ban is written to
+on Discord with `/appeal`, or at playhorizon.dev/appeal" (`appeal` in `punishments.toml`). A ban is written to
 vanilla's list before anything else, so a player banned while online is disconnected with the server's own ban line
 (the engine's kick goes first) and sees this screen when they try to join again. A ban, mute, unmute or purge that
 can't be saved in the mod's file isn't made; a ban already in vanilla's list whose history can't be saved is told.
@@ -47,12 +47,13 @@ can't be saved in the mod's file isn't made; a ban already in vanilla's list who
 ## Mutes
 
 A muted player's chat lines are not sent, and the commands in `muted-commands` (default `msg`, `tell`, `w`, `me`,
-`teammsg`, `tm`, `say`) are refused; they are told how long the mute has left. A mute ends on time by itself.
+`teammsg`, `tm`, `say`, and the SMP's `pc`, team chat `tc` and `team chat`) are refused; they are told how long the mute has left. A mute ends on time by itself.
 
-Limits: a mute stops chat and the commands listed, by the command's first word. It does not reach a command run
+Limits: a mute stops chat and the commands listed, by the command's first word (or first words: `team chat`
+stops `/team chat ...` but not `/team invite`). It does not reach a command run
 through another (`/execute run say ...`, `/execute run msg ...`), commands that talk without being on the list
 (`/tellraw`, aliases such as `/r` or `/reply`), or anything a datapack function or another mod sends in a player's
-name. Add the first words you want stopped to `muted-commands`; wrappers such as `execute` are best kept for staff
+name. Add the commands you want stopped to `muted-commands`; wrappers such as `execute` are best kept for staff
 only with permissions.
 
 ## Templates and ladders

@@ -39,6 +39,14 @@ fn usages() -> &'static [Usage] {
     })
 }
 
+/// Whether the usage's command word is one of `words`.
+pub fn is_one_of(usage: &str, words: &[&str]) -> bool {
+    usage
+        .split(' ')
+        .next()
+        .is_some_and(|word| words.contains(&word))
+}
+
 /// The usages every player may run (`register_commands`).
 pub fn registered(commands: &mut Vec<Command>) {
     let open = usages().iter().filter(|u| u.may.is_none());
@@ -119,14 +127,43 @@ mod tests {
         assert!(!with("setspawn", warps));
         assert!(with("setspawn", Grants::NONE.with(May::SetSpawn)));
         // `/nick <name>` is everyone's, `/nick <player> <nick>` a node's.
+        assert!(with("nick", Grants::NONE));
+        assert!(with("nick off", Grants::NONE));
         assert!(with("nick Sunny", Grants::NONE));
         assert!(!with("nick Steve Sunny", Grants::NONE));
         assert!(with("nick Steve Sunny", Grants::NONE.with(May::NickOthers)));
         let homes = Grants::NONE.with(May::AdminHomes);
         assert!(with("smpadmin homes Steve", homes));
+        assert!(with("smpadmin teamhomes Reds", homes));
+        assert!(!with(
+            "smpadmin teamhomes Reds",
+            Grants::NONE.with(May::AdminClaims)
+        ));
         assert!(!with("smpadmin claims Steve", homes));
         assert!(!with("ledger", homes) && !with("smp off", homes));
         assert!(with("smp off", Grants::NONE.with(May::Switch)));
+    }
+
+    #[test]
+    fn team_commands_are_everyones_but_the_spy_and_admin_ones_ask_their_nodes() {
+        for line in [
+            "team create Reds",
+            "team home base",
+            "tc hello",
+            "claim trust-team true",
+        ] {
+            assert!(with(line, Grants::NONE), "{line}");
+        }
+        assert!(!with("teamspy", Grants::NONE));
+        assert!(with("teamspy", Grants::NONE.with(May::TeamSpy)));
+        let admin = Grants::NONE.with(May::AdminTeams);
+        assert!(with("smpadmin team Reds disband", admin));
+        assert!(with("smpadmin team Reds transfer Steve", admin));
+        assert!(!with(
+            "smpadmin team Reds disband",
+            Grants::NONE.with(May::AdminClaims)
+        ));
+        assert!(!with("smpadmin claims Steve", admin));
     }
 
     #[test]
@@ -160,5 +197,122 @@ mod tests {
         ] {
             assert!(!usages.iter().any(|u| u.starts_with(gone)), "{gone}");
         }
+    }
+
+    #[test]
+    fn registered_usages_have_no_conflicting_argument_kinds() {
+        use std::collections::BTreeMap;
+
+        let mut roots = Vec::new();
+        super::registered(&mut roots);
+        let mut nodes = Vec::new();
+        super::registered_nodes(&mut nodes);
+        let usages: Vec<&str> = roots
+            .iter()
+            .chain(nodes.iter().map(|n| &n.command))
+            .map(|c| c.usage.as_str())
+            .collect();
+
+        // Mirrors Horizon's command_tree_accepting rule: two usages sharing a prefix
+        // must not bind the same child name to different node kinds/types.
+        let mut seen: BTreeMap<Vec<String>, (String, &str)> = BTreeMap::new();
+        for usage in &usages {
+            let mut path = Vec::new();
+            for word in usage.split_whitespace() {
+                let (name, kind) = if let Some(inner) = word
+                    .strip_prefix('<')
+                    .and_then(|w| w.strip_suffix('>'))
+                    .or_else(|| word.strip_prefix('[').and_then(|w| w.strip_suffix(']')))
+                {
+                    let (n, k) = inner
+                        .split_once(':')
+                        .unwrap_or_else(|| panic!("malformed arg in `{usage}`: `{word}`"));
+                    (n.to_owned(), format!("arg:{k}"))
+                } else {
+                    (word.to_owned(), "literal".to_owned())
+                };
+                path.push(name);
+                if let Some((prev_kind, prev_usage)) = seen.get(&path) {
+                    assert_eq!(
+                        prev_kind, &kind,
+                        "usage `{usage}` conflicts with `{prev_usage}` at path {path:?}: `{kind}` vs `{prev_kind}`"
+                    );
+                } else {
+                    seen.insert(path.clone(), (kind, *usage));
+                }
+            }
+        }
+
+        assert!(usages.iter().all(|u| !u.contains("item:word")));
+        assert!(usages.iter().all(|u| !u.contains("player:word")));
+        assert!(usages.iter().all(|u| !u.contains("part:word")));
+        for root in ["market", "shop", "orders", "order", "ah"] {
+            for suffix in ["search", "search <words:text>"] {
+                let usage = format!("{root} {suffix}");
+                assert!(usages.contains(&usage.as_str()), "{usage}");
+            }
+        }
+        for root in ["market", "shop"] {
+            assert!(usages.contains(&format!("{root} <item:item>").as_str()));
+        }
+        for root in ["market", "shop", "orders", "order"] {
+            for action in ["mine", "mail"] {
+                assert!(usages.contains(&format!("{root} {action}").as_str()));
+            }
+        }
+        for side in ["buy", "sell"] {
+            for item in ["<item:item>", "hand"] {
+                let usage = format!("order {side} {item} <count:integer> <price:integer>");
+                assert!(usages.contains(&usage.as_str()), "{usage}");
+            }
+        }
+        for part in std::iter::once("all").chain(crate::smp_switch::Part::ALL.map(|p| p.name())) {
+            let on = format!("smp on {part}");
+            let off = format!("smp off {part} [reason:text]");
+            assert!(usages.contains(&on.as_str()), "{on}");
+            assert!(usages.contains(&off.as_str()), "{off}");
+        }
+        for help in [
+            "balance help",
+            "bal help",
+            "pay help",
+            "baltop help",
+            "worth help",
+            "sell help",
+            "buy help",
+            "shop help",
+            "market help",
+            "orders help",
+            "order help",
+            "trade help",
+            "coinflip help",
+            "lottery help",
+            "casino help",
+            "home help",
+            "sethome help",
+            "delhome help",
+            "warp help",
+            "setwarp help",
+            "delwarp help",
+            "tpa help",
+            "tpahere help",
+            "claim help",
+            "trust help",
+            "untrust help",
+            "sidebar help",
+            "nick help",
+            "realname help",
+            "ah help",
+            "eco help",
+            "money help",
+            "ledger help",
+            "smp help",
+            "smpadmin help",
+            "pingsound help",
+        ] {
+            assert!(usages.contains(&help), "missing `{help}`");
+        }
+        assert!(usages.contains(&"nick <name:word>"));
+        assert!(usages.contains(&"nick <player:player_name> <nick:word>"));
     }
 }

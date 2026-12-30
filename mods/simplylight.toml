@@ -17,6 +17,23 @@ categories = ["decoration"]
 tags = ["port", "decoration", "lighting", "blocks"]
 
 [[versions]]
+version = "0.2.3"
+published = "2026-12-21"
+game = "26.3"
+file = "simplylight.hmod"
+sha256 = "c86a2de6af650d1a1cabf17ace2e27bc697247938717561067b8e1bef4de43a2"
+changelog = """Block items behave like items, carried as item components: every block item is equippable in the HEAD slot (minecraft:equippable slot=head, upstream BaseBlockItem implements Equipable), and lamp-post items add +4.0 attack damage and -2.0 attack speed in the mainhand (minecraft:attribute_modifiers, upstream LampPostItem.createAttributes). Proved in game: using the lamp post in air wears it on the head while vanilla template item mangrove_roots wears nothing, and lamp post takes a cow from 10 to 5 health where a stick takes it to 9. Same blocks, states, recipes, loot tables, tags and assets as 0.2.2. Content-only mod (kind unchanged). Hosted proof run 50445883213 (twin 50440730683), package 697,366 B sha256 c86a2de6af650d1a1cabf17ace2e27bc697247938717561067b8e1bef4de43a2.
+"""
+
+[[versions]]
+version = "0.2.2"
+published = "2026-12-16"
+game = "26.3"
+file = "simplylight.hmod"
+sha256 = "884c5dc49a3823d100c6d7a7eb3f7537fd22d6a4bcf98c09bd96422fa407cbf9"
+changelog = """SimplyLight 0.2.2 per-position light declarations @7ec3f5b MIT rank0 dispatch0 OURS-on-main Update local shared-pair proof hosted Tier G skipped(no-crate) gh-slice prepare refuses Cargo.toml missing template reads [native].horizon crate ladder native-build check-slice INCOMPLETE manifest pin none structural recorded: gate no Next-slice tail next workable gaps row verbatim 3-block lamp-post column place/remove cascade + per-position light licence0 dispatch0 no [native] pin package689910B 7bbf9c31 main0.1.0/0.2.0/0.2.1 owners AdLf0208 no open PR repo resolves no recut. Landed per-position light data at pin state_light content-mods Per-state light SDK StateLight107 Block.state_light206 carried 32 lamp declarations on true->15 default0 + 16 lamp_post position top->15 default0 48 declaration files assets/recipes/loot/tags unchanged. Evidence build x2 byte-identical 691382B 884c5dc4 check0 simplylight 0.2.2 mod API0.2 both no code content only in-game shared pair default PASS EXIT0 SELFTEST=light FAIL lamp_post[position=top] reads light=f vs wrong0 EXIT1 NEGATIVE=1 FAIL EXIT1 check-e2e strict12 ok verify1of1 no screenshot harness no visual claim. Gates e2e12strict0 verify1of1; slice structural INCOMPLETE quoted. Next none workable all remaining gaps blocked(kind=mod) content-only hosted pipeline campaign-level tooling gap."""
+
+[[versions]]
 version = "0.1.0"
 published = "2026-11-12"
 game = "26.3"
